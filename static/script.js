@@ -299,6 +299,9 @@
     appendMessage("user", initialQueryText);
     showThinking("Deep searching live scholarships with Adaption AI...");
     setChatInputEnabled(false);
+    editProfileBtn.disabled = true;
+
+    let searchSucceeded = false;
 
     try {
       const response = await fetch("/api/search", {
@@ -317,7 +320,13 @@
       removeThinking();
 
       if (!response.ok) {
-        appendMessage("bot", "⚠️ " + (data.error || "Deep search failed."));
+        // FIX #2: ব্যর্থ হলে চ্যাট ইনপুট আর চালু হবে না
+        appendMessage(
+          "bot",
+          "⚠️ " +
+            (data.error || "Deep search failed.") +
+            "\n\nTap the **settings icon (top-right)** to edit your profile and try again."
+        );
       } else {
         const reply = data.reply || "No scholarship recommendations received.";
         appendMessage("bot", reply);
@@ -326,14 +335,25 @@
           { role: "user", content: initialQueryText },
           { role: "assistant", content: reply },
         ];
+        searchSucceeded = true;
       }
     } catch (err) {
       removeThinking();
-      appendMessage("bot", "⚠️ Network error. Please check your connection and try again.");
+      appendMessage(
+        "bot",
+        "⚠️ Network error. Please check your connection and try again.\n\nTap the **settings icon (top-right)** to edit your profile and retry."
+      );
     } finally {
       state.isLoading = false;
-      setChatInputEnabled(true);
-      userInput.focus({ preventScroll: true });
+      editProfileBtn.disabled = false;
+
+      if (searchSucceeded) {
+        setChatInputEnabled(true);
+        userInput.focus({ preventScroll: true });
+      } else {
+        // ইনপুট নিষ্ক্রিয় রাখা হবে যতক্ষণ না ইউজার Edit Profile থেকে সফলভাবে আবার সার্চ করে
+        setChatInputEnabled(false);
+      }
     }
   }
 
@@ -342,12 +362,15 @@
   // =========================
   async function sendFollowUp(rawMessage) {
     const message = String(rawMessage || "").trim();
-    if (!message || state.isLoading) return;
+
+    // নিরাপত্তা গার্ড: initialResponse না থাকলে বা লোডিং চললে কিছু পাঠানো হবে না
+    if (!message || state.isLoading || !state.initialResponse) return;
 
     state.isLoading = true;
     appendMessage("user", message);
     userInput.value = "";
     setChatInputEnabled(false);
+    editProfileBtn.disabled = true;
     showThinking("Thinking with your profile & previous results...");
 
     try {
@@ -386,6 +409,7 @@
       appendMessage("bot", "⚠️ Network error. Please check your connection and try again.");
     } finally {
       state.isLoading = false;
+      editProfileBtn.disabled = false;
       setChatInputEnabled(true);
       userInput.focus({ preventScroll: true });
     }
