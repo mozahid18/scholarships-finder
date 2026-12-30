@@ -37,6 +37,10 @@
     </form>
   </div>
 
+  <!-- Markdown parser + XSS sanitizer (production-safe) -->
+  <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
+
   <script src="{{ url_for('static', filename='script.js') }}"></script>
 </body>
 </html>
