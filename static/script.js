@@ -120,6 +120,33 @@
   }
 
   // =========================
+  // Robust API Response Parser
+  // =========================
+  async function parseApiResponse(response) {
+    const text = await response.text();
+
+    if (!text || !text.trim()) {
+      return {
+        ok: false,
+        data: { error: `Empty response from server (HTTP ${response.status}).` },
+      };
+    }
+
+    try {
+      const parsed = JSON.parse(text);
+      return { ok: response.ok, data: parsed || {} };
+    } catch (_) {
+      const snippet = text.replace(/\s+/g, " ").trim().slice(0, 120);
+      return {
+        ok: false,
+        data: {
+          error: `Server error (HTTP ${response.status})${snippet ? `: ${snippet}` : ""}`,
+        },
+      };
+    }
+  }
+
+  // =========================
   // Screen Navigation
   // =========================
   function showScreen(targetScreen) {
@@ -134,7 +161,7 @@
     showScreen(formScreen);
   }
 
-  // FIX: Welcome screen auto transition after 5 seconds if user doesn't tap
+  // Welcome Auto-Transition after 5s if user does not tap
   const WELCOME_AUTO_DELAY_MS = 5000;
   let welcomeTimer = window.setTimeout(goToFormScreen, WELCOME_AUTO_DELAY_MS);
 
@@ -303,6 +330,8 @@
 
   searchForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    if (state.isLoading) return;
+
     clearFieldInvalid();
 
     const field = fieldInput.value.trim();
@@ -357,14 +386,9 @@
         body: JSON.stringify(formData),
       });
 
-      let data = {};
-      try {
-        data = await response.json();
-      } catch (_) {
-        data = { error: "Invalid server response." };
-      }
+      const { ok, data } = await parseApiResponse(response);
 
-      if (!response.ok) {
+      if (!ok) {
         replaceThinkingWithBotMessage(
           "⚠️ " +
             (data.error || "Deep search failed.") +
@@ -420,14 +444,9 @@
         body: JSON.stringify(payload),
       });
 
-      let data = {};
-      try {
-        data = await response.json();
-      } catch (_) {
-        data = { error: "Invalid server response." };
-      }
+      const { ok, data } = await parseApiResponse(response);
 
-      if (!response.ok) {
+      if (!ok) {
         replaceThinkingWithBotMessage(
           "⚠️ " + (data.error || "Something went wrong.")
         );

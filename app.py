@@ -1,7 +1,14 @@
 import os
 from flask import Flask, jsonify, render_template, request
+from werkzeug.exceptions import HTTPException
 from dotenv import load_dotenv
 from adaption import Adaption
+
+try:
+    from pydantic import ValidationError as PydanticValidationError
+    _SCHEMA_ERRORS = (TypeError, ValueError, PydanticValidationError)
+except Exception:  # pragma: no cover
+    _SCHEMA_ERRORS = (TypeError, ValueError)
 
 load_dotenv()
 
@@ -11,7 +18,10 @@ API_KEY = os.getenv("ADAPTION_API_KEY")
 client = Adaption(api_key=API_KEY) if API_KEY else None
 
 MODEL_NAME = "qwen3.5-397b"
-ADAPTION_TOOLS = [{"type": "web_search"}]
+
+# দ্রুত web_search; SDK সাপোর্ট না করলে সাধারণ web_search fallback হবে
+ADAPTION_TOOLS_LOW = [{"type": "web_search", "search_context_size": "low"}]
+ADAPTION_TOOLS_BASIC = [{"type": "web_search"}]
 
 BASE_INSTRUCTIONS = (
     "You are an expert Scholarship Advisor AI. "
@@ -56,12 +66,39 @@ def _call_adaption(instructions, input_payload):
     if not client:
         raise RuntimeError("ADAPTION_API_KEY missing")
 
-    return client.responses.create(
-        model=MODEL_NAME,
-        instructions=instructions,
-        input=input_payload,
-        tools=ADAPTION_TOOLS,
-    )
+    try:
+        return client.responses.create(
+            model=MODEL_NAME,
+            instructions=instructions,
+            input=input_payload,
+            tools=ADAPTION_TOOLS_LOW,
+        )
+    except _SCHEMA_ERRORS:
+        # কোনো SDK ভার্সনে search_context_size সাপোর্ট না করলে সাধারণ টুলে fallback
+        return client.responses.create(
+            model=MODEL_NAME,
+            instructions=instructions,
+            input=input_payload,
+            tools=ADAPTION_TOOLS_BASIC,
+        )
+
+
+@app.errorhandler(Exception)
+def handle_uncaught_exception(error):
+    if isinstance(error, HTTPException):
+        if request.path.startswith("/api/") or request.path == "/chat":
+            return jsonify({"error": error.description or error.name}), error.code
+        return error
+
+    app.logger.exception("Unhandled error: %s", error)
+    if request.path.startswith("/api/") or request.path == "/chat":
+        return jsonify({"error": "Internal server error."}), 500
+    return "Internal server error.", 500
+
+
+@app.route("/favicon.ico")
+def favicon():
+    return ("", 204)
 
 
 @app.route("/")
