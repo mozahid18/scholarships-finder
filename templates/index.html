@@ -3,41 +3,216 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Scholarship Chatbot | Adaption</title>
+  <title>Scholarship AI | Build with Adaption</title>
+
+  <!-- FontAwesome Icons -->
+  <link
+    rel="stylesheet"
+    href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css"
+  />
+
+  <!-- Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
 </head>
 <body>
-  <div class="chat-container">
-    <header class="chat-header">
-      <h1>🎓 Scholarship Finder</h1>
-      <p>Powered by Adaption API</p>
-    </header>
-
-    <main id="chat-box" class="chat-box" aria-live="polite">
-      <div class="message bot-message">
-        <div class="bubble">
-          Hello! I can help you find scholarships. Please tell me:<br />
-          1️⃣ Your <strong>Field of Study</strong><br />
-          2️⃣ Your <strong>Study Level</strong> (Bachelor's / Master's / PhD)<br />
-          3️⃣ Your <strong>Preferred Country</strong>
-        </div>
-      </div>
-    </main>
-
-    <form id="chat-form" class="chat-form">
-      <input
-        type="text"
-        id="user-input"
-        placeholder="e.g. Master's in Computer Science in Germany"
-        autocomplete="off"
-        maxlength="1000"
-        required
-      />
-      <button type="submit" id="send-btn">Send</button>
-    </form>
+  <!-- Background Ambient Blur Orbs -->
+  <div class="bg-orbs" aria-hidden="true">
+    <span class="orb orb-1"></span>
+    <span class="orb orb-2"></span>
+    <span class="orb orb-3"></span>
   </div>
 
-  <!-- Markdown parser + XSS sanitizer (production-safe) -->
+  <div class="app-shell">
+    <!-- 1. WELCOME SCREEN -->
+    <section id="welcome-screen" class="screen welcome-screen active" aria-label="Welcome">
+      <div class="welcome-card glass-panel">
+        <div class="welcome-icon-wrap">
+          <i class="fa-solid fa-graduation-cap"></i>
+        </div>
+        <h1 class="welcome-title">Welcome</h1>
+        <p class="welcome-subtitle">
+          <i class="fa-solid fa-wand-magic-sparkles"></i>
+          AI-Powered Scholarship Finder
+        </p>
+        <span class="welcome-hint">Tap anywhere to continue</span>
+      </div>
+    </section>
+
+    <!-- 2. FORM SCREEN -->
+    <section id="form-screen" class="screen form-screen" aria-label="Scholarship Search Form">
+      <div class="form-card glass-panel">
+        <header class="brand-header">
+          <div class="brand-logo">
+            <i class="fa-solid fa-graduation-cap"></i>
+          </div>
+          <div>
+            <h2>Scholarship Finder</h2>
+            <p>Powered by Adaption Responses API &amp; Live Web Search</p>
+          </div>
+        </header>
+
+        <form id="search-form" class="search-form" novalidate>
+          <div class="field-group">
+            <label for="field-input">
+              <i class="fa-solid fa-book-open"></i>
+              Field of Study
+            </label>
+            <div class="input-wrapper">
+              <i class="fa-solid fa-graduation-cap input-icon"></i>
+              <input
+                type="text"
+                id="field-input"
+                name="field"
+                list="field-suggestions"
+                placeholder="e.g. Computer Science, Business, Medicine"
+                maxlength="120"
+                autocomplete="off"
+                required
+              />
+            </div>
+            <datalist id="field-suggestions">
+              <option value="Computer Science"></option>
+              <option value="Software Engineering"></option>
+              <option value="Business Administration"></option>
+              <option value="Medicine"></option>
+              <option value="Engineering"></option>
+              <option value="Economics"></option>
+              <option value="Data Science"></option>
+            </datalist>
+          </div>
+
+          <div class="field-group">
+            <label for="level-select">
+              <i class="fa-solid fa-layer-group"></i>
+              Study Level
+            </label>
+            <div class="input-wrapper">
+              <i class="fa-solid fa-graduation-cap input-icon"></i>
+              <select id="level-select" name="level" required>
+                <option value="" disabled selected>Select your level</option>
+                <option value="Bachelor's">Bachelor's</option>
+                <option value="Master's">Master's</option>
+                <option value="PhD">PhD</option>
+              </select>
+              <i class="fa-solid fa-chevron-down select-chevron"></i>
+            </div>
+          </div>
+
+          <div class="field-group">
+            <label for="country-input">
+              <i class="fa-solid fa-earth-americas"></i>
+              Preferred Country
+            </label>
+            <div class="input-wrapper">
+              <i class="fa-solid fa-location-dot input-icon"></i>
+              <input
+                type="text"
+                id="country-input"
+                name="country"
+                list="country-suggestions"
+                placeholder="e.g. Germany, France, USA, Japan"
+                maxlength="100"
+                autocomplete="off"
+                required
+              />
+            </div>
+            <datalist id="country-suggestions">
+              <option value="Germany"></option>
+              <option value="France"></option>
+              <option value="USA"></option>
+              <option value="UK"></option>
+              <option value="Canada"></option>
+              <option value="Japan"></option>
+              <option value="Australia"></option>
+              <option value="Romania"></option>
+            </datalist>
+          </div>
+
+          <p id="form-error" class="form-error" role="alert" aria-live="assertive"></p>
+
+          <button type="submit" id="deep-search-btn" class="deep-search-btn">
+            <i class="fa-solid fa-magnifying-glass-chart"></i>
+            <span>Deep Search</span>
+          </button>
+        </form>
+      </div>
+    </section>
+
+    <!-- 3. CHAT SCREEN -->
+    <section id="chat-screen" class="screen chat-screen" aria-label="Scholarship Chat">
+      <div class="chat-card glass-panel">
+        <header class="chat-header">
+          <div class="chat-header-left">
+            <div class="bot-avatar-sm">
+              <i class="fa-solid fa-robot"></i>
+            </div>
+            <div>
+              <h2>Scholarship AI</h2>
+              <p class="status-line">
+                <span class="status-dot"></span>
+                Adaption AI · Live Web Search
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            id="edit-profile-btn"
+            class="icon-btn"
+            title="Edit Search Profile"
+            aria-label="Edit Search Profile"
+          >
+            <i class="fa-solid fa-sliders"></i>
+          </button>
+        </header>
+
+        <div id="context-bar" class="context-bar" aria-label="Active Student Profile">
+          <span class="context-chip" id="ctx-field"><i class="fa-solid fa-book-open"></i> —</span>
+          <span class="context-chip" id="ctx-level"><i class="fa-solid fa-layer-group"></i> —</span>
+          <span class="context-chip" id="ctx-country"><i class="fa-solid fa-earth-americas"></i> —</span>
+        </div>
+
+        <main id="chat-box" class="chat-box" aria-live="polite"></main>
+
+        <div id="quick-chips" class="quick-chips" aria-label="Quick follow-up questions">
+          <button type="button" class="chip-btn" data-question="What are the exact deadlines and official application links?">
+            <i class="fa-regular fa-clock"></i> Deadlines &amp; Links
+          </button>
+          <button type="button" class="chip-btn" data-question="Explain the eligibility criteria in more detail.">
+            <i class="fa-solid fa-circle-check"></i> Eligibility
+          </button>
+          <button type="button" class="chip-btn" data-question="What documents and steps do I need for the application?">
+            <i class="fa-solid fa-file-lines"></i> Application Steps
+          </button>
+        </div>
+
+        <form id="chat-form" class="chat-form">
+          <div class="chat-input-wrap">
+            <i class="fa-regular fa-comment-dots input-icon"></i>
+            <input
+              type="text"
+              id="user-input"
+              placeholder="Ask a follow-up question..."
+              autocomplete="off"
+              maxlength="1000"
+              required
+            />
+          </div>
+          <button type="submit" id="send-btn" class="send-btn" aria-label="Send message">
+            <i class="fa-solid fa-paper-plane"></i>
+          </button>
+        </form>
+      </div>
+    </section>
+  </div>
+
+  <!-- Markdown Parser + XSS Sanitizer -->
   <script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/dompurify@3.2.4/dist/purify.min.js"></script>
 

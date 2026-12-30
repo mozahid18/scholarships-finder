@@ -3,7 +3,6 @@ from flask import Flask, jsonify, render_template, request
 from dotenv import load_dotenv
 from adaption import Adaption
 
-# .env ফাইল থেকে API Key লোড করা
 load_dotenv()
 
 app = Flask(__name__)
@@ -11,14 +10,61 @@ app = Flask(__name__)
 API_KEY = os.getenv("ADAPTION_API_KEY")
 client = Adaption(api_key=API_KEY) if API_KEY else None
 
-SYSTEM_INSTRUCTIONS = (
-    "You are a helpful Scholarship Advisor chatbot. "
-    "Guide the user to provide three details: 1) Field of Study, "
-    "2) Study Level (Bachelor's, Master's, or PhD), and 3) Preferred Country. "
-    "If all three are given, suggest relevant scholarships with eligibility, "
-    "benefits, deadlines, and official links in concise bullet points. "
-    "If any detail is missing, politely ask for it."
+MODEL_NAME = "qwen3.5-397b"
+
+# Adaption Hosted Tool (হ্যাকাথন শর্ত অনুযায়ী web_search সক্রিয়)
+ADAPTION_TOOLS = [{"type": "web_search"}]
+
+BASE_INSTRUCTIONS = (
+    "You are an expert Scholarship Advisor AI. "
+    "Provide accurate, concise, well-structured answers in Markdown using bullet points. "
+    "When relevant, include eligibility, benefits, application deadlines, and official links. "
+    "Use live web search when up-to-date deadlines or links are needed, and always remind "
+    "the user to verify final details on official websites."
 )
+
+VALID_LEVELS = {"Bachelor's", "Master's", "PhD"}
+
+
+def _clean_text(value, max_len=1000):
+    if not isinstance(value, str):
+        return ""
+    cleaned = value.strip()
+    if len(cleaned) > max_len:
+        return cleaned[:max_len]
+    return cleaned
+
+
+def _extract_output_text(response):
+    text = getattr(response, "output_text", None)
+    if text and str(text).strip():
+        return str(text).strip()
+
+    # fallback: response.output থেকে টেক্সট বের করা
+    output_items = getattr(response, "output", None) or []
+    parts = []
+    for item in output_items:
+        content = getattr(item, "content", None)
+        if isinstance(content, list):
+            for block in content:
+                block_text = getattr(block, "text", None)
+                if block_text:
+                    parts.append(str(block_text))
+        elif getattr(item, "text", None):
+            parts.append(str(item.text))
+    return "\n".join(parts).strip()
+
+
+def _call_adaption(instructions, input_payload):
+    if not client:
+        raise RuntimeError("ADAPTION_API_KEY missing")
+
+    return client.responses.create(
+        model=MODEL_NAME,
+        instructions=instructions,
+        input=input_payload,
+        tools=ADAPTION_TOOLS,
+    )
 
 
 @app.route("/")
@@ -26,40 +72,144 @@ def index():
     return render_template("index.html")
 
 
-@app.route("/chat", methods=["POST"])
-def chat():
+@app.route("/api/search", methods=["POST"])
+def api_search():
     if not client:
         return jsonify({
-            "error": "Server configuration error: ADAPTION_API_KEY is missing in .env file."
+            "error": "Server configuration error: ADAPTION_API_KEY is missing."
         }), 500
 
     data = request.get_json(silent=True) or {}
-    user_message = str(data.get("message", "")).strip()
+    field = _clean_text(data.get("field"), 120)
+    level = _clean_text(data.get("level"), 40)
+    country = _clean_text(data.get("country"), 100)
 
-    if not user_message:
-        return jsonify({"error": "Message cannot be empty."}), 400
+    if not field or not level or not country:
+        return jsonify({
+            "error": "Please provide Field of Study, Study Level, and Preferred Country."
+        }), 400
 
-    if len(user_message) > 1000:
-        return jsonify({"error": "Message is too long (max 1000 characters)."}), 400
+    if level not in VALID_LEVELS:
+        return jsonify({
+            "error": "Study Level must be Bachelor's, Master's, or PhD."
+        }), 400
+
+    prompt = (
+        f"Find 4 to 5 relevant real scholarships for a student with this profile:\n"
+        f"- Field of Study: {field}\n"
+        f"- Study Level: {level}\n"
+        f"- Preferred Country: {country}\n\n"
+        "For each scholarship provide:\n"
+        "1. Scholarship name\n"
+        "2. Eligibility\n"
+        "3. Benefits\n"
+        "4. Application deadline\n"
+        "5. Official link\n"
+        "Keep the answer concise and formatted in Markdown."
+    )
+
+    instructions = (
+        f"{BASE_INSTRUCTIONS}\n\n"
+        f"Active Student Profile:\n"
+        f"- Field of Study: {field}\n"
+        f"- Study Level: {level}\n"
+        f"- Preferred Country: {country}"
+    )
 
     try:
-        response = client.responses.create(
-            model="qwen3.5-397b",
-            instructions=SYSTEM_INSTRUCTIONS,
-            input=user_message,
+        response = _call_adaption(instructions, prompt)
+        reply = _extract_output_text(response)
+        if not reply:
+            reply = "Sorry, I could not generate scholarship recommendations. Please try again."
+        return jsonify({
+            "reply": reply,
+            "form_data": {"field": field, "level": level, "country": country},
+        }), 200
+    except Exception as exc:
+        app.logger.exception("Adaption /api/search error: %s", exc)
+        return jsonify({
+            "error": "Failed to fetch scholarships from Adaption API. Please try again."
+        }), 500
+
+
+@app.route("/api/chat", methods=["POST"])
+@app.route("/chat", methods=["POST"])
+def api_chat():
+    if not client:
+        return jsonify({
+            "error": "Server configuration error: ADAPTION_API_KEY is missing."
+        }), 500
+
+    data = request.get_json(silent=True) or {}
+    message = _clean_text(data.get("message"), 1000)
+
+    if not message:
+        return jsonify({"error": "Message cannot be empty."}), 400
+
+    form_data = data.get("form_data") if isinstance(data.get("form_data"), dict) else {}
+    field = _clean_text(form_data.get("field"), 120) or "Not specified"
+    level = _clean_text(form_data.get("level"), 40) or "Not specified"
+    country = _clean_text(form_data.get("country"), 100) or "Not specified"
+
+    initial_response = _clean_text(data.get("initial_response"), 8000)
+
+    # history ভ্যালিডেশন ও ট্রিম করা (সর্বশেষ ১০ টার্ন)
+    raw_history = data.get("history") if isinstance(data.get("history"), list) else []
+    history = []
+    for turn in raw_history[-10:]:
+        if not isinstance(turn, dict):
+            continue
+        role = turn.get("role")
+        content = _clean_text(turn.get("content"), 4000)
+        if role in ("user", "assistant") and content:
+            history.append({"role": role, "content": content})
+
+    # conversation input তৈরি: form context + previous history + initial response + new question
+    input_messages = list(history)
+
+    if initial_response:
+        already_present = any(
+            turn["role"] == "assistant" and turn["content"].strip() == initial_response
+            for turn in input_messages
         )
-        reply = getattr(response, "output_text", None)
+        if not already_present:
+            if not input_messages:
+                input_messages.append({
+                    "role": "user",
+                    "content": (
+                        f"Initial deep search for {level} in {field} in {country}."
+                    ),
+                })
+            input_messages.append({
+                "role": "assistant",
+                "content": initial_response,
+            })
+
+    input_messages.append({"role": "user", "content": message})
+
+    instructions = (
+        f"{BASE_INSTRUCTIONS}\n\n"
+        f"Active Student Profile (never forget these details):\n"
+        f"- Field of Study: {field}\n"
+        f"- Study Level: {level}\n"
+        f"- Preferred Country: {country}\n\n"
+        "Use the previous scholarship results and conversation history as context. "
+        "Answer the user's new follow-up question tailored to this profile."
+    )
+
+    try:
+        response = _call_adaption(instructions, input_messages)
+        reply = _extract_output_text(response)
         if not reply:
             reply = "Sorry, I could not generate a response. Please try again."
-
         return jsonify({"reply": reply}), 200
-
     except Exception as exc:
-        app.logger.error("Adaption API error: %s", exc)
+        app.logger.exception("Adaption /api/chat error: %s", exc)
         return jsonify({
-            "error": "Failed to get response from Adaption API. Please try again later."
+            "error": "Failed to get response from Adaption API. Please try again."
         }), 500
 
 
 if __name__ == "__main__":
-    app.run(debug=True, host="127.0.0.1", port=5000)
+    debug_mode = os.getenv("FLASK_DEBUG", "false").lower() == "true"
+    app.run(debug=debug_mode, host="127.0.0.1", port=5000)

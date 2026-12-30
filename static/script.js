@@ -1,12 +1,40 @@
 (() => {
   "use strict";
 
+  // DOM Elements
+  const welcomeScreen = document.getElementById("welcome-screen");
+  const formScreen = document.getElementById("form-screen");
+  const chatScreen = document.getElementById("chat-screen");
+
+  const searchForm = document.getElementById("search-form");
+  const fieldInput = document.getElementById("field-input");
+  const levelSelect = document.getElementById("level-select");
+  const countryInput = document.getElementById("country-input");
+  const formError = document.getElementById("form-error");
+
+  const contextField = document.getElementById("ctx-field");
+  const contextLevel = document.getElementById("ctx-level");
+  const contextCountry = document.getElementById("ctx-country");
+
   const chatBox = document.getElementById("chat-box");
   const chatForm = document.getElementById("chat-form");
   const userInput = document.getElementById("user-input");
   const sendBtn = document.getElementById("send-btn");
+  const editProfileBtn = document.getElementById("edit-profile-btn");
+  const quickChips = document.querySelectorAll(".chip-btn");
 
-  // marked কনফিগারেশন (v12 API)
+  // App State
+  const state = {
+    formData: { field: "", level: "", country: "" },
+    initialResponse: "",
+    history: [], // [{ role: "user"|"assistant", content: "..." }]
+    isLoading: false,
+    welcomeDismissed: false,
+  };
+
+  // =========================
+  // Marked Config + Markdown
+  // =========================
   if (window.marked && typeof window.marked.setOptions === "function") {
     window.marked.setOptions({
       gfm: true,
@@ -23,34 +51,23 @@
       .replace(/'/g, "&#039;");
   }
 
-  // CDN ফেইল করলে নিরাপদ fallback Markdown রেন্ডারার
   function fallbackMarkdownToHtml(text) {
     let html = escapeHtml(text);
-
-    // Fenced code blocks
     html = html.replace(/```([\s\S]*?)```/g, "<pre><code>$1</code></pre>");
-    // Inline code
     html = html.replace(/`([^`\n]+)`/g, "<code>$1</code>");
-    // Bold
     html = html.replace(/\*\*([^\n*]+)\*\*/g, "<strong>$1</strong>");
     html = html.replace(/__([^\n_]+)__/g, "<strong>$1</strong>");
-    // Links (only http/https to stay safe)
     html = html.replace(
       /\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g,
       '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>'
     );
-    // Bullet lines
     html = html.replace(/^\s*[*\-•]\s+(.+)$/gm, "• $1");
-    // Line breaks
     html = html.replace(/\n/g, "<br>");
-
     return html;
   }
 
-  // লিংকগুলোর target/rel নিরাপদ করা ও unsafe protocol ব্লক করা
   function hardenLinks(container) {
-    const links = container.querySelectorAll("a[href]");
-    links.forEach((link) => {
+    container.querySelectorAll("a[href]").forEach((link) => {
       const href = (link.getAttribute("href") || "").trim();
       if (!/^(https?:|mailto:|tel:|\/|#)/i.test(href)) {
         link.removeAttribute("href");
@@ -61,10 +78,9 @@
     });
   }
 
-  function renderMarkdown(text) {
+  function renderMarkdownToFragment(text) {
     const rawText = String(text || "");
 
-    // marked + DOMPurify থাকলে সেটাই প্রোডাকশন স্ট্যান্ডার্ড
     if (
       window.marked &&
       typeof window.marked.parse === "function" &&
@@ -84,62 +100,211 @@
           ALLOWED_ATTR: ["href", "title", "target", "rel", "class"],
           ALLOW_DATA_ATTR: false,
         });
-
         const temp = document.createElement("div");
         temp.innerHTML = cleanHtml;
         hardenLinks(temp);
-        return temp;
+        const frag = document.createDocumentFragment();
+        while (temp.firstChild) frag.appendChild(temp.firstChild);
+        return frag;
       } catch (err) {
         console.error("Markdown render error, using fallback:", err);
       }
     }
 
-    // Fallback
     const temp = document.createElement("div");
     temp.innerHTML = fallbackMarkdownToHtml(rawText);
     hardenLinks(temp);
-    return temp;
+    const frag = document.createDocumentFragment();
+    while (temp.firstChild) frag.appendChild(temp.firstChild);
+    return frag;
+  }
+
+  // =========================
+  // Screen Navigation
+  // =========================
+  function showScreen(targetScreen) {
+    [welcomeScreen, formScreen, chatScreen].forEach((scr) => {
+      scr.classList.toggle("active", scr === targetScreen);
+    });
+  }
+
+  function goToFormScreen() {
+    if (state.welcomeDismissed) return;
+    state.welcomeDismissed = true;
+    showScreen(formScreen);
+    fieldInput.focus({ preventScroll: true });
+  }
+
+  // Welcome Auto-Transition + Click Skip
+  let welcomeTimer = window.setTimeout(goToFormScreen, 2400);
+  welcomeScreen.addEventListener("click", () => {
+    window.clearTimeout(welcomeTimer);
+    goToFormScreen();
+  });
+
+  // =========================
+  // Chat Message Rendering
+  // =========================
+  function scrollChatToBottom() {
+    chatBox.scrollTop = chatBox.scrollHeight;
   }
 
   function appendMessage(sender, text) {
     const messageDiv = document.createElement("div");
     messageDiv.className = `message ${sender}-message`;
 
+    const avatar = document.createElement("div");
+    avatar.className = "msg-avatar";
+    const icon = document.createElement("i");
+    icon.className = sender === "bot" ? "fa-solid fa-robot" : "fa-solid fa-user";
+    avatar.appendChild(icon);
+
     const bubble = document.createElement("div");
     bubble.className = "bubble";
 
     if (sender === "bot") {
-      const rendered = renderMarkdown(text);
-      while (rendered.firstChild) {
-        bubble.appendChild(rendered.firstChild);
-      }
+      bubble.appendChild(renderMarkdownToFragment(text));
     } else {
-      // User message সবসময় plain text (HTML/Markdown ইনজেকশন ঠেকাতে)
       bubble.textContent = String(text || "");
     }
 
+    messageDiv.appendChild(avatar);
     messageDiv.appendChild(bubble);
     chatBox.appendChild(messageDiv);
-    chatBox.scrollTop = chatBox.scrollHeight;
+    scrollChatToBottom();
   }
 
-  chatForm.addEventListener("submit", async function (event) {
+  function showThinking(label = "AI is searching with live web data...") {
+    removeThinking();
+
+    const messageDiv = document.createElement("div");
+    messageDiv.id = "ai-thinking-indicator";
+    messageDiv.className = "message bot-message thinking-message";
+
+    const avatar = document.createElement("div");
+    avatar.className = "msg-avatar";
+    avatar.innerHTML = '<i class="fa-solid fa-robot"></i>';
+
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+
+    const orb = document.createElement("div");
+    orb.className = "ai-orb";
+
+    const content = document.createElement("div");
+    content.className = "thinking-content";
+
+    const labelEl = document.createElement("div");
+    labelEl.className = "thinking-label";
+    labelEl.textContent = label;
+
+    const dots = document.createElement("div");
+    dots.className = "typing-dots";
+    dots.innerHTML = "<span></span><span></span><span></span>";
+
+    content.appendChild(labelEl);
+    content.appendChild(dots);
+
+    bubble.appendChild(orb);
+    bubble.appendChild(content);
+
+    messageDiv.appendChild(avatar);
+    messageDiv.appendChild(bubble);
+    chatBox.appendChild(messageDiv);
+    scrollChatToBottom();
+  }
+
+  function removeThinking() {
+    const existing = document.getElementById("ai-thinking-indicator");
+    if (existing) existing.remove();
+  }
+
+  function updateContextBar() {
+    const { field, level, country } = state.formData;
+    contextField.innerHTML = `<i class="fa-solid fa-book-open"></i> ${escapeHtml(field)}`;
+    contextLevel.innerHTML = `<i class="fa-solid fa-layer-group"></i> ${escapeHtml(level)}`;
+    contextCountry.innerHTML = `<i class="fa-solid fa-earth-americas"></i> ${escapeHtml(country)}`;
+  }
+
+  function setChatInputEnabled(enabled) {
+    userInput.disabled = !enabled;
+    sendBtn.disabled = !enabled;
+    quickChips.forEach((chip) => {
+      chip.disabled = !enabled;
+    });
+  }
+
+  // =========================
+  // Form Validation & Deep Search
+  // =========================
+  function clearFieldInvalid() {
+    [fieldInput, levelSelect, countryInput].forEach((el) => {
+      el.classList.remove("input-invalid");
+    });
+    formError.textContent = "";
+  }
+
+  [fieldInput, levelSelect, countryInput].forEach((el) => {
+    el.addEventListener("input", () => {
+      el.classList.remove("input-invalid");
+      if (formError.textContent) formError.textContent = "";
+    });
+    el.addEventListener("change", () => {
+      el.classList.remove("input-invalid");
+    });
+  });
+
+  searchForm.addEventListener("submit", async (event) => {
     event.preventDefault();
+    clearFieldInvalid();
 
-    const message = userInput.value.trim();
-    if (!message) return;
+    const field = fieldInput.value.trim();
+    const level = levelSelect.value.trim();
+    const country = countryInput.value.trim();
 
-    appendMessage("user", message);
-    userInput.value = "";
-    userInput.disabled = true;
-    sendBtn.disabled = true;
-    sendBtn.textContent = "Sending...";
+    let hasError = false;
+    if (!field) {
+      fieldInput.classList.add("input-invalid");
+      hasError = true;
+    }
+    if (!level) {
+      levelSelect.classList.add("input-invalid");
+      hasError = true;
+    }
+    if (!country) {
+      countryInput.classList.add("input-invalid");
+      hasError = true;
+    }
+
+    if (hasError) {
+      formError.innerHTML =
+        '<i class="fa-solid fa-circle-exclamation"></i> Please fill in all three fields to continue.';
+      return;
+    }
+
+    await startDeepSearch({ field, level, country });
+  });
+
+  async function startDeepSearch(formData) {
+    state.formData = { ...formData };
+    state.history = [];
+    state.initialResponse = "";
+    state.isLoading = true;
+
+    updateContextBar();
+    chatBox.innerHTML = "";
+    showScreen(chatScreen);
+
+    const initialQueryText = `Find scholarships for ${formData.level} in ${formData.field} in ${formData.country}`;
+    appendMessage("user", initialQueryText);
+    showThinking("Deep searching live scholarships with Adaption AI...");
+    setChatInputEnabled(false);
 
     try {
-      const response = await fetch("/chat", {
+      const response = await fetch("/api/search", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message }),
+        body: JSON.stringify(formData),
       });
 
       let data = {};
@@ -149,21 +314,97 @@
         data = { error: "Invalid server response." };
       }
 
+      removeThinking();
+
+      if (!response.ok) {
+        appendMessage("bot", "⚠️ " + (data.error || "Deep search failed."));
+      } else {
+        const reply = data.reply || "No scholarship recommendations received.";
+        appendMessage("bot", reply);
+        state.initialResponse = reply;
+        state.history = [
+          { role: "user", content: initialQueryText },
+          { role: "assistant", content: reply },
+        ];
+      }
+    } catch (err) {
+      removeThinking();
+      appendMessage("bot", "⚠️ Network error. Please check your connection and try again.");
+    } finally {
+      state.isLoading = false;
+      setChatInputEnabled(true);
+      userInput.focus({ preventScroll: true });
+    }
+  }
+
+  // =========================
+  // Follow-up Chat (Context Aware)
+  // =========================
+  async function sendFollowUp(rawMessage) {
+    const message = String(rawMessage || "").trim();
+    if (!message || state.isLoading) return;
+
+    state.isLoading = true;
+    appendMessage("user", message);
+    userInput.value = "";
+    setChatInputEnabled(false);
+    showThinking("Thinking with your profile & previous results...");
+
+    try {
+      const payload = {
+        message,
+        form_data: state.formData,
+        initial_response: state.initialResponse,
+        history: state.history,
+      };
+
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      let data = {};
+      try {
+        data = await response.json();
+      } catch (_) {
+        data = { error: "Invalid server response." };
+      }
+
+      removeThinking();
+
       if (!response.ok) {
         appendMessage("bot", "⚠️ " + (data.error || "Something went wrong."));
       } else {
-        appendMessage("bot", data.reply || "No response received.");
+        const reply = data.reply || "No response received.";
+        appendMessage("bot", reply);
+        state.history.push({ role: "user", content: message });
+        state.history.push({ role: "assistant", content: reply });
       }
-    } catch (error) {
-      appendMessage(
-        "bot",
-        "⚠️ Network error. Please check your connection and try again."
-      );
+    } catch (err) {
+      removeThinking();
+      appendMessage("bot", "⚠️ Network error. Please check your connection and try again.");
     } finally {
-      userInput.disabled = false;
-      sendBtn.disabled = false;
-      sendBtn.textContent = "Send";
-      userInput.focus();
+      state.isLoading = false;
+      setChatInputEnabled(true);
+      userInput.focus({ preventScroll: true });
     }
+  }
+
+  chatForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    sendFollowUp(userInput.value);
+  });
+
+  quickChips.forEach((chip) => {
+    chip.addEventListener("click", () => {
+      const question = chip.getAttribute("data-question");
+      if (question) sendFollowUp(question);
+    });
+  });
+
+  editProfileBtn.addEventListener("click", () => {
+    if (state.isLoading) return;
+    showScreen(formScreen);
   });
 })();
