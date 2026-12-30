@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Scholarship Chatbot | Adaption</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+</head>
+<body>
+  <div class="chat-container">
+    <header class="chat-header">
+      <h1>🎓 Scholarship Finder</h1>
+      <p>Powered by Adaption API</p>
+    </header>
+
+    <main id="chat-box" class="chat-box" aria-live="polite">
+      <div class="message bot-message">
+        <div class="bubble">
+          Hello! I can help you find scholarships. Please tell me:<br />
+          1️⃣ Your <strong>Field of Study</strong><br />
+          2️⃣ Your <strong>Study Level</strong> (Bachelor's / Master's / PhD)<br />
+          3️⃣ Your <strong>Preferred Country</strong>
+        </div>
+      </div>
+    </main>
+
+    <form id="chat-form" class="chat-form">
+      <input
+        type="text"
+        id="user-input"
+        placeholder="e.g. Master's in Computer Science in Germany"
+        autocomplete="off"
+        maxlength="1000"
+        required
+      />
+      <button type="submit" id="send-btn">Send</button>
+    </form>
+  </div>
+
+  <script src="{{ url_for('static', filename='script.js') }}"></script>
+</body>
+</html>
