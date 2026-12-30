@@ -27,7 +27,7 @@
   const state = {
     formData: { field: "", level: "", country: "" },
     initialResponse: "",
-    history: [], // [{ role: "user"|"assistant", content: "..." }]
+    history: [],
     isLoading: false,
     welcomeDismissed: false,
   };
@@ -132,24 +132,33 @@
     if (state.welcomeDismissed) return;
     state.welcomeDismissed = true;
     showScreen(formScreen);
-    fieldInput.focus({ preventScroll: true });
   }
 
-  // Welcome Auto-Transition + Click Skip
-  let welcomeTimer = window.setTimeout(goToFormScreen, 2400);
-  welcomeScreen.addEventListener("click", () => {
+  // FIX: Welcome screen auto transition after 5 seconds if user doesn't tap
+  const WELCOME_AUTO_DELAY_MS = 5000;
+  let welcomeTimer = window.setTimeout(goToFormScreen, WELCOME_AUTO_DELAY_MS);
+
+  function handleWelcomeDismiss() {
     window.clearTimeout(welcomeTimer);
     goToFormScreen();
-  });
+  }
+
+  welcomeScreen.addEventListener("click", handleWelcomeDismiss);
+  welcomeScreen.addEventListener("touchstart", handleWelcomeDismiss, { passive: true });
 
   // =========================
-  // Chat Message Rendering
+  // Chat Rendering & Scroll Control
   // =========================
   function scrollChatToBottom() {
     chatBox.scrollTop = chatBox.scrollHeight;
   }
 
-  function appendMessage(sender, text) {
+  function appendMessage(sender, text, options = {}) {
+    const scrollToBottom =
+      typeof options.scrollToBottom === "boolean"
+        ? options.scrollToBottom
+        : sender === "user";
+
     const messageDiv = document.createElement("div");
     messageDiv.className = `message ${sender}-message`;
 
@@ -171,7 +180,10 @@
     messageDiv.appendChild(avatar);
     messageDiv.appendChild(bubble);
     chatBox.appendChild(messageDiv);
-    scrollChatToBottom();
+
+    if (scrollToBottom) {
+      scrollChatToBottom();
+    }
   }
 
   function showThinking(label = "AI is searching with live web data...") {
@@ -217,6 +229,41 @@
   function removeThinking() {
     const existing = document.getElementById("ai-thinking-indicator");
     if (existing) existing.remove();
+  }
+
+  function replaceThinkingWithBotMessage(text) {
+    const thinkingEl = document.getElementById("ai-thinking-indicator");
+
+    if (!thinkingEl) {
+      appendMessage("bot", text, { scrollToBottom: false });
+      return;
+    }
+
+    const prevScrollTop = chatBox.scrollTop;
+
+    thinkingEl.id = "";
+    thinkingEl.classList.remove("thinking-message");
+    thinkingEl.classList.add("bot-message");
+
+    let avatar = thinkingEl.querySelector(".msg-avatar");
+    if (!avatar) {
+      avatar = document.createElement("div");
+      avatar.className = "msg-avatar";
+      thinkingEl.prepend(avatar);
+    }
+    avatar.innerHTML = '<i class="fa-solid fa-robot"></i>';
+
+    let bubble = thinkingEl.querySelector(".bubble");
+    if (!bubble) {
+      bubble = document.createElement("div");
+      bubble.className = "bubble";
+      thinkingEl.appendChild(bubble);
+    }
+
+    bubble.innerHTML = "";
+    bubble.appendChild(renderMarkdownToFragment(text));
+
+    chatBox.scrollTop = prevScrollTop;
   }
 
   function updateContextBar() {
@@ -317,19 +364,15 @@
         data = { error: "Invalid server response." };
       }
 
-      removeThinking();
-
       if (!response.ok) {
-        // FIX #2: ব্যর্থ হলে চ্যাট ইনপুট আর চালু হবে না
-        appendMessage(
-          "bot",
+        replaceThinkingWithBotMessage(
           "⚠️ " +
             (data.error || "Deep search failed.") +
             "\n\nTap the **settings icon (top-right)** to edit your profile and try again."
         );
       } else {
         const reply = data.reply || "No scholarship recommendations received.";
-        appendMessage("bot", reply);
+        replaceThinkingWithBotMessage(reply);
         state.initialResponse = reply;
         state.history = [
           { role: "user", content: initialQueryText },
@@ -338,22 +381,13 @@
         searchSucceeded = true;
       }
     } catch (err) {
-      removeThinking();
-      appendMessage(
-        "bot",
+      replaceThinkingWithBotMessage(
         "⚠️ Network error. Please check your connection and try again.\n\nTap the **settings icon (top-right)** to edit your profile and retry."
       );
     } finally {
       state.isLoading = false;
       editProfileBtn.disabled = false;
-
-      if (searchSucceeded) {
-        setChatInputEnabled(true);
-        userInput.focus({ preventScroll: true });
-      } else {
-        // ইনপুট নিষ্ক্রিয় রাখা হবে যতক্ষণ না ইউজার Edit Profile থেকে সফলভাবে আবার সার্চ করে
-        setChatInputEnabled(false);
-      }
+      setChatInputEnabled(searchSucceeded);
     }
   }
 
@@ -363,7 +397,6 @@
   async function sendFollowUp(rawMessage) {
     const message = String(rawMessage || "").trim();
 
-    // নিরাপত্তা গার্ড: initialResponse না থাকলে বা লোডিং চললে কিছু পাঠানো হবে না
     if (!message || state.isLoading || !state.initialResponse) return;
 
     state.isLoading = true;
@@ -394,24 +427,24 @@
         data = { error: "Invalid server response." };
       }
 
-      removeThinking();
-
       if (!response.ok) {
-        appendMessage("bot", "⚠️ " + (data.error || "Something went wrong."));
+        replaceThinkingWithBotMessage(
+          "⚠️ " + (data.error || "Something went wrong.")
+        );
       } else {
         const reply = data.reply || "No response received.";
-        appendMessage("bot", reply);
+        replaceThinkingWithBotMessage(reply);
         state.history.push({ role: "user", content: message });
         state.history.push({ role: "assistant", content: reply });
       }
     } catch (err) {
-      removeThinking();
-      appendMessage("bot", "⚠️ Network error. Please check your connection and try again.");
+      replaceThinkingWithBotMessage(
+        "⚠️ Network error. Please check your connection and try again."
+      );
     } finally {
       state.isLoading = false;
       editProfileBtn.disabled = false;
       setChatInputEnabled(true);
-      userInput.focus({ preventScroll: true });
     }
   }
 

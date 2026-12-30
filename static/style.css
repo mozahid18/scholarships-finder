@@ -38,7 +38,6 @@ body {
   position: relative;
 }
 
-/* Ambient Blurred Orbs */
 .bg-orbs {
   position: fixed;
   inset: 0;
@@ -95,7 +94,6 @@ body {
   height: min(88dvh, 760px);
 }
 
-/* Screen Transitions */
 .screen {
   position: absolute;
   inset: 0;
@@ -116,7 +114,6 @@ body {
   pointer-events: auto;
 }
 
-/* Glass Panel Base */
 .glass-panel {
   background: var(--glass-bg);
   backdrop-filter: blur(22px);
@@ -126,9 +123,7 @@ body {
   border-radius: 24px;
 }
 
-/* =========================
-   1. WELCOME SCREEN
-========================= */
+/* WELCOME */
 .welcome-card {
   width: 100%;
   max-width: 440px;
@@ -221,9 +216,7 @@ body {
   50% { opacity: 1; }
 }
 
-/* =========================
-   2. FORM SCREEN
-========================= */
+/* FORM */
 .form-card {
   width: 100%;
   max-width: 520px;
@@ -404,9 +397,7 @@ body {
   transform: translateY(0);
 }
 
-/* =========================
-   3. CHAT SCREEN
-========================= */
+/* CHAT */
 .chat-card {
   width: 100%;
   height: 100%;
@@ -492,7 +483,6 @@ body {
   transform: translateY(-1px);
 }
 
-/* Context Bar */
 .context-bar {
   display: flex;
   flex-wrap: wrap;
@@ -520,7 +510,6 @@ body {
   font-size: 0.7rem;
 }
 
-/* Chat Box */
 .chat-box {
   flex: 1;
   padding: 0.95rem;
@@ -529,7 +518,8 @@ body {
   flex-direction: column;
   gap: 0.8rem;
   background: rgba(248, 250, 252, 0.55);
-  scroll-behavior: smooth;
+  scroll-behavior: auto;
+  overflow-anchor: none;
 }
 
 .message {
@@ -602,7 +592,6 @@ body {
   white-space: normal;
 }
 
-/* Markdown Styling inside Bot Bubble */
 .bot-message .bubble > *:first-child { margin-top: 0; }
 .bot-message .bubble > *:last-child { margin-bottom: 0; }
 .bot-message .bubble p { margin: 0 0 0.6rem 0; }
@@ -674,7 +663,7 @@ body {
   font-weight: 700;
 }
 
-/* AI Thinking Animation */
+/* THINKING */
 .thinking-message .bubble {
   background: rgba(255, 255, 255, 0.8);
   border: 1px solid rgba(147, 197, 253, 0.6);
@@ -748,7 +737,7 @@ body {
   40% { transform: scale(1.1); opacity: 1; }
 }
 
-/* Quick Chips */
+/* CHIPS */
 .quick-chips {
   display: flex;
   gap: 0.4rem;
@@ -791,7 +780,7 @@ body {
   cursor: not-allowed;
 }
 
-/* Chat Input Form */
+/* INPUT */
 .chat-form {
   display: flex;
   gap: 0.55rem;

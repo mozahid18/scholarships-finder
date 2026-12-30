@@ -11,8 +11,6 @@ API_KEY = os.getenv("ADAPTION_API_KEY")
 client = Adaption(api_key=API_KEY) if API_KEY else None
 
 MODEL_NAME = "qwen3.5-397b"
-
-# Adaption Hosted Tool (হ্যাকাথন শর্ত অনুযায়ী web_search সক্রিয়)
 ADAPTION_TOOLS = [{"type": "web_search"}]
 
 BASE_INSTRUCTIONS = (
@@ -40,7 +38,6 @@ def _extract_output_text(response):
     if text and str(text).strip():
         return str(text).strip()
 
-    # fallback: response.output থেকে টেক্সট বের করা
     output_items = getattr(response, "output", None) or []
     parts = []
     for item in output_items:
@@ -153,7 +150,6 @@ def api_chat():
 
     initial_response = _clean_text(data.get("initial_response"), 8000)
 
-    # history ভ্যালিডেশন ও ট্রিম করা (সর্বশেষ ১০ টার্ন = ২০ মেসেজ)
     raw_history = data.get("history") if isinstance(data.get("history"), list) else []
     history = []
     for turn in raw_history[-20:]:
@@ -164,8 +160,6 @@ def api_chat():
         if role in ("user", "assistant") and content:
             history.append({"role": role, "content": content})
 
-    # FIX #1: Chronology রক্ষা করা — initial_response ট্রিম হয়ে গেলে
-    # সেটি সবসময় হিস্ট্রির একদম শুরুতে প্রিপেন্ড হবে (শেষে নয়)।
     input_messages = list(history)
 
     if initial_response:
@@ -177,9 +171,7 @@ def api_chat():
             initial_pair = [
                 {
                     "role": "user",
-                    "content": (
-                        f"Initial deep search for {level} in {field} in {country}."
-                    ),
+                    "content": f"Initial deep search for {level} in {field} in {country}.",
                 },
                 {"role": "assistant", "content": initial_response},
             ]
